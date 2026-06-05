@@ -5,6 +5,8 @@ import com.mt5.admin.common.Result;
 import com.mt5.admin.dto.UserQueryDTO;
 import com.mt5.admin.entity.User;
 import com.mt5.admin.service.UserService;
+import com.mt5.admin.dto.AdjustBalanceDTO;
+import com.mt5.admin.service.FundFlowService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
+    private final FundFlowService fundFlowService;
 
     /**
      * 分页查询用户列表（支持多条件筛选）
@@ -81,6 +84,18 @@ public class UserController {
     @PutMapping("/{id}/unbind-card")
     public Result<Void> unbindCard(@PathVariable Long id) {
         userService.unbindCard(id);
+        return Result.success();
+    }
+
+    /**
+     * 调整用户余额
+     * POST /api/users/{id}/adjust-balance
+     */
+    @PostMapping("/{id}/adjust-balance")
+    public Result<Void> adjustBalance(@PathVariable Long id,
+                                      @RequestBody AdjustBalanceDTO dto,
+                                      @RequestHeader(value = "X-Username", defaultValue = "管理员") String operator) {
+        fundFlowService.adjustBalance(id, dto, operator);
         return Result.success();
     }
 }

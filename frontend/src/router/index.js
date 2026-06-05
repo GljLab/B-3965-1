@@ -20,7 +20,8 @@ const routes = [
             { path: '/user/invite', component: () => import('../views/user/invite.vue'), meta: { title: '邀请记录', requiresAuth: true } },
 
             // 其他模块
-            { path: '/finance', component: () => import('../views/finance/index.vue'), meta: { title: '财务管理', requiresAuth: true } },
+            { path: '/finance', component: () => import('../views/finance/index.vue'), meta: { title: '财务总览', requiresAuth: true } },
+            { path: '/finance/fund-flow', component: () => import('../views/fundFlow/index.vue'), meta: { title: '资金流水', requiresAuth: true } },
             { path: '/trade', component: () => import('../views/trade/index.vue'), meta: { title: '交易管理', requiresAuth: true } },
             { path: '/agent', component: () => import('../views/agent/index.vue'), meta: { title: '代理管理', requiresAuth: true } },
             { path: '/settlement', component: () => import('../views/settlement/index.vue'), meta: { title: '结算管理', requiresAuth: true } },

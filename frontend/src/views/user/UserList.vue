@@ -101,10 +101,11 @@
           <template #default="{ row }">{{ row.accountOpeningTime || '—' }}</template>
         </el-table-column>
         <el-table-column prop="lastLoginTime" label="最后登录时间" width="160" align="center" />
-        <el-table-column label="操作" width="200" fixed="right" align="center">
+        <el-table-column label="操作" width="260" fixed="right" align="center">
           <template #default="{ row }">
             <div class="action-buttons">
               <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+              <el-button type="info" size="small" link @click="handleViewFlow(row)">流水</el-button>
               <el-button v-if="row.accountStatus !== '冻结'" type="warning" size="small" link @click="handleFreeze(row)">冻结</el-button>
               <el-button v-else type="success" size="small" link @click="handleUnfreeze(row)">解冻</el-button>
               <el-button type="danger" size="small" link @click="handleUnbindCard(row)">解绑卡</el-button>
@@ -160,11 +161,61 @@
             <el-option label="1:500" value="1:500" />
           </el-select>
         </el-form-item>
+
+        <el-divider content-position="left">调整余额</el-divider>
+        <el-form-item label="当前余额">
+          <span style="font-weight:600;color:#409eff">{{ formatMoney(editForm.currentBalance) }}</span>
+        </el-form-item>
+        <el-form-item label="调整金额">
+          <el-input-number v-model="adjustForm.amount" :precision="2" :step="100" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="流水类型">
+          <el-select v-model="adjustForm.flowType" placeholder="请选择" style="width:100%">
+            <el-option label="充值" value="充值" />
+            <el-option label="提现" value="提现" />
+            <el-option label="调账" value="调账" />
+            <el-option label="手续费" value="手续费" />
+            <el-option label="其他" value="其他" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="操作原因">
+          <el-input v-model="adjustForm.reason" type="textarea" :rows="2" placeholder="请输入操作原因（必填）" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitEdit" :loading="submitLoading">确认</el-button>
+        <el-button type="warning" @click="submitAdjustBalance" :loading="adjustLoading">调整余额</el-button>
+        <el-button type="primary" @click="submitEdit" :loading="submitLoading">保存编辑</el-button>
       </template>
+    </el-dialog>
+
+    <!-- 流水记录弹窗 -->
+    <el-dialog v-model="flowDialogVisible" :title="`资金流水 - ${flowUserName}`" width="900px" destroy-on-close>
+      <el-table :data="flowData" v-loading="flowLoading" border stripe max-height="500"
+        :header-cell-style="{ background:'#f5f7fa', color:'#606266', fontWeight:'bold' }">
+        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column prop="flowType" label="流水类型" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag :type="flowTypeTag(row.flowType)" size="small">{{ row.flowType }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="amount" label="变动金额" width="130" align="right">
+          <template #default="{ row }">
+            <span :class="{ 'amount-income': row.amount >= 0, 'amount-expense': row.amount < 0 }">
+              {{ row.amount >= 0 ? '+' : '' }}{{ formatMoney(row.amount) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="balanceBefore" label="变动前余额" width="130" align="right">
+          <template #default="{ row }">{{ formatMoney(row.balanceBefore) }}</template>
+        </el-table-column>
+        <el-table-column prop="balanceAfter" label="变动后余额" width="130" align="right">
+          <template #default="{ row }">{{ formatMoney(row.balanceAfter) }}</template>
+        </el-table-column>
+        <el-table-column prop="operator" label="操作人" width="100" align="center" />
+        <el-table-column prop="reason" label="备注" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="createTime" label="操作时间" width="160" align="center" />
+      </el-table>
     </el-dialog>
   </div>
 </template>
@@ -174,6 +225,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getUserList, updateUser, freezeUser, unfreezeUser, unbindCard } from '../../api/user'
+import { getUserFlows, adjustBalance } from '../../api/fundFlow'
 
 // ========== 查询参数 ==========
 const queryForm = reactive({
@@ -210,8 +262,21 @@ const editForm = reactive({
   nationality: '',
   city: '',
   accountType: '',
-  leverageRatio: ''
+  leverageRatio: '',
+  currentBalance: null
 })
+
+const adjustForm = reactive({
+  amount: 0,
+  flowType: '调账',
+  reason: ''
+})
+const adjustLoading = ref(false)
+
+const flowDialogVisible = ref(false)
+const flowLoading = ref(false)
+const flowData = ref([])
+const flowUserName = ref('')
 
 // ========== 数据获取 ==========
 async function fetchData() {
@@ -274,8 +339,12 @@ function handleEdit(row) {
     nationality: row.nationality,
     city: row.city,
     accountType: row.accountType,
-    leverageRatio: row.leverageRatio
+    leverageRatio: row.leverageRatio,
+    currentBalance: row.currentBalance
   })
+  adjustForm.amount = 0
+  adjustForm.flowType = '调账'
+  adjustForm.reason = ''
   editDialogVisible.value = true
 }
 
@@ -328,6 +397,61 @@ async function handleUnbindCard(row) {
   }
 }
 
+// ========== 流水查看 ==========
+async function handleViewFlow(row) {
+  flowUserName.value = `${row.realName || row.username}(${row.accountNumber})`
+  flowDialogVisible.value = true
+  flowLoading.value = true
+  try {
+    const res = await getUserFlows(row.id)
+    flowData.value = res
+  } catch (e) {
+  } finally {
+    flowLoading.value = false
+  }
+}
+
+// ========== 调整余额 ==========
+async function submitAdjustBalance() {
+  if (!adjustForm.amount || adjustForm.amount === 0) {
+    ElMessage.warning('请输入调整金额')
+    return
+  }
+  if (!adjustForm.flowType) {
+    ElMessage.warning('请选择流水类型')
+    return
+  }
+  if (!adjustForm.reason || !adjustForm.reason.trim()) {
+    ElMessage.warning('请填写操作原因')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确认调整余额？\n调整金额: ${adjustForm.amount >= 0 ? '+' : ''}${adjustForm.amount}\n当前余额: ${formatMoney(editForm.currentBalance)}`,
+      '调整确认',
+      { type: 'warning' }
+    )
+  } catch (e) {
+    return
+  }
+
+  adjustLoading.value = true
+  try {
+    await adjustBalance(editForm.id, {
+      amount: adjustForm.amount,
+      flowType: adjustForm.flowType,
+      reason: adjustForm.reason
+    })
+    ElMessage.success('余额调整成功')
+    editDialogVisible.value = false
+    fetchData()
+  } catch (e) {
+  } finally {
+    adjustLoading.value = false
+  }
+}
+
 // ========== 工具函数 ==========
 function formatMoney(val) {
   if (val == null) return '—'
@@ -344,6 +468,11 @@ function accountTypeTag(type) {
   return map[type] || 'info'
 }
 
+function flowTypeTag(type) {
+  const map = { '充值': 'success', '提现': 'danger', '调账': 'warning', '手续费': 'info', '其他': 'info', '期初余额': '' }
+  return map[type] || 'info'
+}
+
 // ========== 初始化 ==========
 onMounted(() => {
   fetchData()
@@ -355,5 +484,13 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   gap: 2px;
+}
+.amount-income {
+  color: #67c23a;
+  font-weight: 600;
+}
+.amount-expense {
+  color: #f56c6c;
+  font-weight: 600;
 }
 </style>

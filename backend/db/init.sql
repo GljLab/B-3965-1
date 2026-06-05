@@ -228,6 +228,27 @@ CREATE TABLE t_role (
 INSERT INTO t_role (role_name, remark, status) VALUES ('测试数据', '测试数据', '测试数据');
 
 
+DROP TABLE IF EXISTS t_fund_flow;
+CREATE TABLE t_fund_flow (
+    id              BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
+    user_id         BIGINT        NOT NULL COMMENT '用户 ID',
+    account_number  VARCHAR(64)   NOT NULL COMMENT '用户账号',
+    username        VARCHAR(64)   DEFAULT NULL COMMENT '用户名',
+    flow_type       VARCHAR(32)   NOT NULL COMMENT '流水类型: 充值/提现/调账/手续费/其他/期初余额',
+    amount          DECIMAL(18,2) NOT NULL COMMENT '变动金额(正为收入,负为支出)',
+    balance_before  DECIMAL(18,2) NOT NULL COMMENT '变动前余额',
+    balance_after   DECIMAL(18,2) NOT NULL COMMENT '变动后余额',
+    operator        VARCHAR(64)   DEFAULT NULL COMMENT '操作人',
+    reason          VARCHAR(512)  DEFAULT NULL COMMENT '操作原因/备注',
+    create_time     DATETIME      DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    PRIMARY KEY (id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_account_number (account_number),
+    INDEX idx_flow_type (flow_type),
+    INDEX idx_create_time (create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资金流水表';
+
+
 DROP TABLE IF EXISTS t_system;
 CREATE TABLE t_system (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键 ID',

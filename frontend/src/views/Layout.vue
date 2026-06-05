@@ -42,6 +42,9 @@
             <span>财务管理</span>
           </template>
           <el-menu-item index="/finance">财务总览</el-menu-item>
+          <el-menu-item index="/finance/fund-flow">
+            <el-icon><Tickets /></el-icon>资金流水
+          </el-menu-item>
         </el-sub-menu>
 
         <!-- 交易管理 -->
