@@ -1,0 +1,50 @@
+services:
+  # ============ MySQL 数据库 ============
+  db:
+    image: mysql:8.0
+    container_name: mt5-db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: mt5_admin
+      TZ: Asia/Shanghai
+      LANG: C.UTF-8
+    ports:
+      - "3366:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci --init-connect='SET NAMES utf8mb4'
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ============ Spring Boot 后端 ============
+  backend:
+    build:
+      context: ./backend
+      network: host
+    container_name: mt5-backend
+    restart: always
+    ports:
+      - "8965:8965"
+    environment:
+      TZ: Asia/Shanghai
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ============ Vue3 前端 (Nginx) ============
+  frontend:
+    build: ./frontend
+    container_name: mt5-frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
